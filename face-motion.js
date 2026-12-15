@@ -1,6 +1,6 @@
 // The upper and lower contours run in matching order, corner to corner.
 // Pair them in 3D so the lids and lips meet even with a tilted head.
-const contours = [
+export const contours = [
   { top:[246,161,160,159,158,157,173], bottom:[7,163,144,145,153,154,155], corners:[33,133] },
   { top:[466,388,387,386,385,384,398], bottom:[249,390,373,374,380,381,382], corners:[263,362] },
   { top:[191,80,81,82,13,312,311,310,415], bottom:[95,88,178,87,14,317,402,318,324], corners:[78,308] },
@@ -24,14 +24,25 @@ function follow(p, target, amount) {
 // Left and right follow the player's own sides in the mirrored camera view.
 // Keep the shared inner-brow signal separate from each outer arch.
 function expressionSide() {
-  return {inner:0, outer:0, down:0, squint:0, wide:0, cheek:0, curl:0, sneer:0};
+  return {
+    inner:0, outer:0, down:0, squint:0, wide:0, cheek:0, curl:0, sneer:0,
+    dimple:0, stretch:0, upperUp:0, lowerDown:0, press:0,
+  };
 }
 
-function followExpression(pose, bs, brow, smile, amount) {
+// Keep the jaw and lips independent. A lip pull can coexist with a jaw
+// shift in the opposite direction, and neither should count as a bite.
+const mouthSignals = [
+  'cheekPuff','jawForward','mouthClose','mouthFunnel','mouthPucker',
+  'mouthRollLower','mouthRollUpper','mouthShrugLower','mouthShrugUpper',
+];
+
+export function followExpression(pose, bs, brow, smile, amount) {
   const strength = value => smoothstep(.035,.72,value ?? 0);
+  const fallbackSmile = bs.mouthSmileLeft == null && bs.mouthSmileRight == null ? smile : 0;
   for (const side of ['Left','Right']) {
     const p = pose[side];
-    const lift = strength(bs['mouthSmile'+side] ?? smile);
+    const lift = strength(bs['mouthSmile'+side] ?? fallbackSmile);
     const frown = strength(bs['mouthFrown'+side]);
     p.inner += (strength(brow)-p.inner)*amount;
     p.outer += (strength(bs['browOuterUp'+side])-p.outer)*amount;
@@ -41,7 +52,15 @@ function followExpression(pose, bs, brow, smile, amount) {
     p.cheek += (Math.max(lift, strength(bs['cheekSquint'+side]))-p.cheek)*amount;
     p.curl += (lift-frown-p.curl)*amount;
     p.sneer += (strength(bs['noseSneer'+side])-p.sneer)*amount;
+    p.dimple += (strength(bs['mouthDimple'+side])-p.dimple)*amount;
+    p.stretch += (strength(bs['mouthStretch'+side])-p.stretch)*amount;
+    p.upperUp += (strength(bs['mouthUpperUp'+side])-p.upperUp)*amount;
+    p.lowerDown += (strength(bs['mouthLowerDown'+side])-p.lowerDown)*amount;
+    p.press += (strength(bs['mouthPress'+side])-p.press)*amount;
   }
+  for (const key of mouthSignals) pose[key] += (strength(bs[key])-pose[key])*amount;
+  pose.jawX += (strength(bs.jawRight)-strength(bs.jawLeft)-pose.jawX)*amount;
+  pose.mouthX += (strength(bs.mouthRight)-strength(bs.mouthLeft)-pose.mouthX)*amount;
   // Combine both eyes so the two pupils stay coordinated through a wink.
   const x = (bs.eyeLookOutRight ?? 0) + (bs.eyeLookInLeft ?? 0)
           - (bs.eyeLookInRight ?? 0) - (bs.eyeLookOutLeft ?? 0);
@@ -51,10 +70,16 @@ function followExpression(pose, bs, brow, smile, amount) {
   pose.gazeY += (Math.tanh(y)-pose.gazeY)*amount;
 }
 
+export function createExpression() {
+  const expression = {Left:expressionSide(), Right:expressionSide(), gazeX:0, gazeY:0, jawX:0, mouthX:0};
+  for (const key of mouthSignals) expression[key] = 0;
+  return expression;
+}
+
 export function createFaceMotion() {
   const points = [], targets = [];
   let lastSample, lastTime;
-  const expression = {Left:expressionSide(), Right:expressionSide(), gazeX:0, gazeY:0};
+  const expression = createExpression();
   const state = {points, jaw:0, brow:0, smile:0, expression};
   const response = [0,0,0];
   const region = new Uint8Array(478);

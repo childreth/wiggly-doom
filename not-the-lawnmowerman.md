@@ -23,21 +23,28 @@ The light comes from the display's warm white border. Its effect depends on scre
 
 ### Face styles
 
-Choose a mask before starting the camera to preview it on a rotating reference mesh. With the camera on, the first 468 landmarks deform the surface, eyes and mouth, or drive the articulated dragon head. The neutral coordinates stay fixed for texturing. The mask renders behind the game objects.
+Choose a mask before starting the camera to preview it on a rotating reference mesh. With the camera on, the first 468 landmarks deform the surface, eyes and mouth, or drive the articulated dragon and shark heads. The neutral coordinates stay fixed for texturing. The mask renders behind the game objects.
 
 - **Original particles** keeps the existing dot, color, drop and wiggle controls.
 - **Liquid chrome** uses the live webcam as a curved reflection when **Reflect camera** is enabled (the default). This can reveal your surroundings. The edges blend into simulated studio lighting, which also fills the preview and replaces the camera when reflection is switched off.
 - **Molten lava** heats up when you open your mouth.
 - **Cybernetic** brightens the circuitry when you smile.
-- **Tiger** raises its ears with your brows and shows fangs when you open your mouth.
-- **Dragon** has a projecting red snout, swept black horns and a hinged jaw. Turn to swing the snout, blink to fire from the green eyes and open your mouth to bite at the front of the jaws. Smiling brightens the irises.
+- **Tiger** moves its pupils with your gaze and perks each ear with the corresponding brow. Puff your cheeks to spread the whiskers, wrinkle your nose or curl one lip to bare a fang. The whiskers also twitch gently at rest. Squints, smiles, frowns, lip shapes and jaw shifts all build on the tracked face mesh.
+- **Laser shark** fires from two red lenses. Turn to aim and blink either eye to fire. Open wide to chomp food between the two rows of teeth. The bite target follows the moving jaw. The camera-free preview periodically demonstrates the lasers without scoring.
+- **Dragon** has a projecting red snout, swept black horns and a hinged jaw. Turn to aim, blink to fire from the green eyes and open your mouth to bite at the front of the jaws.
+  - The four upper horns glow along their ridges and shed small rising embers. They brighten briefly when the lasers fire.
+  - Raise one brow, furrow both, look sideways, squint or widen your eyes. Smile to lift the cheeks, frown to lower the mouth corners or sneer to flare the nostrils.
+  - Puff your cheeks to expand the cheek plates and throat. Move your jaw sideways or forward, then try pulling just your lips to one side.
+  - Pucker or form an O to narrow and extend the muzzle. Lift your upper lip or pull the lower lip down to show more fang. Each side can stretch, dimple or press independently. Rolling the lips tucks them in and shrugging lifts them.
 
 ### Detection
 - `FaceLandmarker` runs in `VIDEO` mode, decoupled from the render loop via `detectionLoop()` + `requestAnimationFrame`
-- Blendshapes (`outputFaceBlendshapes: true`) drive expression colors and game inputs:
+- Blendshapes (`outputFaceBlendshapes: true`) drive the animated masks, expression colors and game inputs.
   - `jawOpen` → bite mechanic + mouth bounding box height
   - `eyeBlinkLeft` / `eyeBlinkRight` → laser trigger
   - `mouthSmileLeft/Right`, `browDownLeft/Right`, `browInnerUp` → expression color overlay (green/red/yellow)
+  - Each brow uses its own outer lift and downward movement. The inner lift is shared. Eye direction combines both eyes into one gaze for the dragon.
+  - Tiger and Dragon use all 51 movement scores. The remaining entry, `_neutral`, represents rest. The dragon's bite target follows its muzzle and lower jaw. Both masks use the raw `jawOpen` score to trigger a bite.
 
 ### Geometry
 - The masks use one subdivision pass to turn 898 triangles into 3,592. The lips and eyelids have separate boundaries so the two sides can open independently.
@@ -78,7 +85,9 @@ GRAVITY         = 0.0007 // for "drop dots" animation
 ## Files
 - `not-the-lawnmowerman.html` — controls, camera, game and render loop
 - `face-styles.js` — procedural materials, features and landmark deformation
+- `tiger-motion.js` — tiger muzzle, cheek, brow and eyelid movements and camera-free preview
 - `dragon.js` — articulated dragon geometry, animated eyes and jaw, and game attachment points
+- `shark.js` — great white head, fins, hinged jaw, laser lenses and bite target
 - `face-mesh.js` — subdivision of the moving surface and texture coordinates
 - `face-motion.js` — adaptive landmark smoothing and lip and eyelid closure
 - `tests/face-motion.test.mjs` — run with `node --test tests/face-motion.test.mjs` to check geometry, motion and tracking recovery without a camera

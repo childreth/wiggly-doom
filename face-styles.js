@@ -1,6 +1,9 @@
 import { restXYZ } from './models/reference-face.js';
 import { createFaceMesh } from './face-mesh.js';
 import { createDragon } from './dragon.js';
+import { createShark } from './shark.js';
+import { createTigerPreview, poseTiger, snarl } from './tiger-motion.js';
+import { createExpression } from './face-motion.js';
 
 // Each vertex has a moving position and a fixed coordinate on the neutral face.
 // Use the latter for procedural paint so stripes, scales and seams stay on the skin.
@@ -27,7 +30,7 @@ const fragmentShader = /* glsl */`
   uniform sampler2D stripes;
   uniform sampler2D environmentVideo;
   uniform float videoAspect;
-  uniform vec2 eyeOpen;
+  uniform vec2 eyeOpen, gaze;
 
   float hash(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * vec3(.1031,.103,.0973));
@@ -138,8 +141,14 @@ const fragmentShader = /* glsl */`
       vec3 iris = style==2 ? vec3(1.,.32,.01) : style==4 ? vec3(1.,.74,.12) : vec3(.1,.9,1.);
       col = iris * (.58+.86*oval(eye,vec2(.96,.42))+energy);
       if (style==4) {
-        col *= 1.-.97*oval(eye,vec2(.23,.39));
-        col += vec3(1.)*oval(eye-vec2(.15,.12),vec2(.077));
+        vec2 pupil = vec2(eye.x*sign(p.x)*mirrorSign,eye.y)-gaze;
+        float radius=length(pupil);
+        float fibers=sin(atan(pupil.y,pupil.x)*53.+radius*6.);
+        col=mix(vec3(1.,.84,.22),vec3(.73,.28,.025),smoothstep(.16,.76,radius));
+        col*=.93+.08*fibers;
+        col*=1.-.83*smoothstep(.65,.85,radius);
+        col*=1.-.985*oval(pupil,vec2(.19,.47));
+        col+=vec3(1.,.94,.82)*oval(pupil-vec2(-.14,.13),vec2(.085))+iris*energy;
       }
       col *= p.x<0. ? eyeOpen.x : eyeOpen.y;
     #else
@@ -238,8 +247,29 @@ function whiskers() {
     ).getPoints(12);
     for (let j=1;j<strand.length;j++) points.push(strand[j-1],strand[j]);
   }
-  return new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),
-    new THREE.LineBasicMaterial({color:0xffecd7,transparent:true,opacity:.83}));
+  const geo=new THREE.BufferGeometry().setFromPoints(points);
+  const pos=geo.attributes.position.setUsage(THREE.DynamicDrawUsage);
+  const rest=pos.array.slice();
+  const lines=new THREE.LineSegments(geo,
+    new THREE.LineBasicMaterial({color:0xffecd7,transparent:true,opacity:.9}));
+  // Bend the tips in a small wave. Keep each root pinned to the muzzle.
+  lines.userData.flex=(e,puff,seconds,sign)=>{
+    const bare=snarl(e);
+    const flick=Math.sin(2.65*seconds+sign*1.8);
+    const twitch=Math.max(0,flick)**8;
+    for (let i=0;i<pos.count;i++) {
+      const row=Math.floor(i/24);
+      const t=Math.floor((i%24+1)/2)/12;
+      const wave=Math.sin(21*seconds-2*t+row*.45);
+      const fan=(1.5-row)*(.31*puff+.29*bare+.12*e.stretch);
+      const bend=.68*e.curl+.95*bare+.38*e.cheek-.3*e.press;
+      pos.setXYZ(i,rest[3*i]+t*(.34*puff-.41*bare),
+        rest[3*i+1]+t*(bend+fan)+t*t*wave*(.32*twitch+.14*bare),
+        rest[3*i+2]+t*t*(1.14*puff+.62*bare+.24*twitch));
+    }
+    pos.needsUpdate=true;
+  };
+  return lines;
 }
 
 export function createFaceStyles() {
@@ -252,7 +282,7 @@ export function createFaceStyles() {
   scene.add(key);
 
   const uniforms = {
-    eyeOpen:{value:new THREE.Vector2(1,1)},
+    eyeOpen:{value:new THREE.Vector2(1,1)}, gaze:{value:new THREE.Vector2()},
     style:{value:1}, clock:{value:0}, energy:{value:0}, smile:{value:0},
     jaw:{value:0}, mirrorSign:{value:1}, stripes:{value:tigerPaint()},
     environmentVideo:{value:null}, videoAspect:{value:0},
@@ -296,18 +326,29 @@ export function createFaceStyles() {
   for (const side of [-1,1]) {
     const left = side < 0;
     attach(tigerEar(),left?54:284,side,'ear',[.12,-.15,-.78]);
-    attach(whiskers(),left?206:426,side,'whisker',[0,0,.32]);
-    const tooth = new THREE.Mesh(new THREE.ConeGeometry(.28,1.26,18).rotateZ(Math.PI),
+    attach(whiskers(),left?165:391,side,'whisker',[0,.19,.19]);
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(.285,1.42,18).rotateZ(Math.PI),
       new THREE.MeshStandardMaterial({color:0xfff0d2,roughness:.36}));
-    attach(tooth,left?81:311,side,'tooth',[0,-.53,.16]);
+    attach(tooth,left?80:310,side,'tooth',[0,0,.34]);
   }
 
   const axisX = new THREE.Vector3(), axisY = new THREE.Vector3(), axisZ = new THREE.Vector3();
   const basis = new THREE.Matrix4(), temp = new THREE.Vector3();
   const orientation = new THREE.Quaternion();
-  const styles = ['particles','chrome','lava','cyber','tiger','dragon'];
-  let wasPreview = true;
+  const styles = ['particles','chrome','lava','cyber','tiger','dragon','shark'];
+  const tigerPreview=createTigerPreview(), neutral=createExpression();
+  let wasPreview = true, wasTiger=false;
   const point = new THREE.Vector3();
+  function fitHead(source,mirror) {
+    axisX.fromArray(source,454*3).sub(temp.fromArray(source,234*3)).multiplyScalar(mirror);
+    axisY.fromArray(source,10*3).sub(temp.fromArray(source,152*3));
+    axisZ.crossVectors(axisX,axisY).normalize();
+    const size=axisX.length()/15.32;
+    axisX.normalize();
+    axisY.crossVectors(axisZ,axisX).normalize();
+    orientation.setFromRotationMatrix(basis.makeBasis(axisX,axisY,axisZ));
+    return size;
+  }
   function span(a,b) {
     return point.fromBufferAttribute(position,a).distanceTo(temp.fromBufferAttribute(position,b));
   }
@@ -315,18 +356,27 @@ export function createFaceStyles() {
     const ratio = span(upper,lower) / Math.max(.0001,span(inner,outer));
     return THREE.MathUtils.smoothstep(ratio,.015,.125);
   }
-  let cameraTexture, dragon;
+  let cameraTexture, dragon, shark, activeHead;
   const eyeCenter = new THREE.Vector3();
   function update({style,landmarks,aspect,camera,seconds,jaw,brow,smile,expression,flash,previewOffset,reflectionVideo}) {
     const mode = styles.indexOf(style);
     const preview = !landmarks;
-    surface.visible = mode !== 5;
-    if (mode===5 && !dragon) {
+    if (style==='dragon' && !dragon) {
       dragon = createDragon();
       head.add(dragon.root);
     }
-    if (dragon) dragon.root.visible = mode===5;
+    if (style==='shark' && !shark) {
+      shark=createShark();
+      head.add(shark.root);
+    }
+    activeHead=style==='dragon' ? dragon : style==='shark' ? shark : null;
+    surface.visible = !activeHead;
+    if (dragon) dragon.root.visible = activeHead===dragon;
+    if (shark) shark.root.visible = activeHead===shark;
     const mirror = preview ? 1 : -1;
+    const tiger = mode===4;
+    const feline = tiger ? (expression ?? (preview ? tigerPreview(seconds) : neutral)) : null;
+    uniforms.gaze.value.set(.72*(feline?.gazeX ?? 0),.22*(feline?.gazeY ?? 0));
     uniforms.style.value = mode;
     uniforms.clock.value = seconds;
     uniforms.energy.value = flash;
@@ -337,8 +387,9 @@ export function createFaceStyles() {
     if (live) cameraTexture ??= new THREE.VideoTexture(reflectionVideo);
     uniforms.environmentVideo.value = live ? cameraTexture : null;
     uniforms.videoAspect.value = live ? aspect : 0;
-    if (!preview || !wasPreview) {
-      if (preview) position.array.set(rest);
+    let size=1;
+    if (!preview || !wasPreview || tiger || wasTiger) {
+      if (preview) coarse.set(restXYZ);
       else {
         for (let i=0;i<coarse.length/3;i++) {
           const p = landmarks[i];
@@ -346,67 +397,69 @@ export function createFaceStyles() {
           coarse[3*i+1] = (.5-p.y)*4;
           coarse[3*i+2] = -p.z*4;
         }
-        refine(coarse,position.array);
       }
+      if (tiger) {
+        size=fitHead(coarse,mirror);
+        poseTiger(coarse,feline,mirror,size,axisX,axisY,axisZ);
+      }
+      if (preview && !tiger) position.array.set(rest);
+      else refine(coarse,position.array);
       position.needsUpdate = true;
       skin.computeVertexNormals();
       uniforms.eyeOpen.value.set(openness(159,145,133,33),openness(386,374,362,263));
     }
     wasPreview = preview;
+    wasTiger = tiger;
 
     if (preview) {
-      const scale = mode===5 ? .063 * Math.min(1,camera.aspect*.94) : .076 * Math.min(1,camera.aspect*1.04);
+      const scale = activeHead ? .063 * Math.min(1,camera.aspect*.94) : .076 * Math.min(1,camera.aspect*1.04);
       head.scale.setScalar(scale);
-      if (mode===5) head.rotation.set(0,0,0);
+      if (activeHead) head.rotation.set(0,0,0);
       else head.rotation.set(.055*Math.sin(seconds*.75),.29*Math.sin(seconds*.56),0);
       // Center the preview in the space beside the sidebar or above phone controls.
       const halfHeight = camera.position.z * Math.tan(THREE.MathUtils.degToRad(camera.fov * .5));
       const x = (previewOffset?.x ?? 0) * halfHeight;
       const y = (previewOffset?.y ?? 0) * halfHeight;
-      head.position.set(x, y - (mode===5 ? 1.6*scale : 0), -4*scale);
+      head.position.set(x, y - (activeHead ? 1.6*scale : 0), -4*scale);
     } else {
       head.scale.setScalar(1);
       head.rotation.set(0,0,0);
       head.position.set(0,0,0);
     }
 
-    let size = 1;
-    if (mode>=4) {
-      axisX.fromBufferAttribute(position,454).sub(temp.fromBufferAttribute(position,234)).multiplyScalar(mirror);
-      axisY.fromBufferAttribute(position,10).sub(temp.fromBufferAttribute(position,152));
-      axisZ.crossVectors(axisX,axisY).normalize();
-      size = axisX.length()/15.32;
-      axisX.normalize();
-      axisY.crossVectors(axisZ,axisX).normalize();
-      orientation.setFromRotationMatrix(basis.makeBasis(axisX,axisY,axisZ));
-    }
-    if (mode===5) {
+    if (activeHead) {
+      size=fitHead(position.array,mirror);
       eyeCenter.fromBufferAttribute(position,33).add(temp.fromBufferAttribute(position,133))
         .add(temp.fromBufferAttribute(position,263)).add(temp.fromBufferAttribute(position,362)).multiplyScalar(.25);
-      dragon.update({center:eyeCenter,orientation,size,preview,seconds,jaw,expression,
+      activeHead.update({center:eyeCenter,orientation,size,preview,seconds,jaw,expression,
         openness:uniforms.eyeOpen.value,smile,energy:flash});
     }
-    // Fit fangs to the actual lip separation, not just the detector score.
-    const fangLength = mode===4 ? Math.min(THREE.MathUtils.smoothstep(jaw,.08,.44),
-      span(13,14) / Math.max(.001,size*1.75)) : 0;
     for (const {part,index,side,kind,offset} of anchors) {
-      part.visible = kind==='tooth' ? fangLength>.01 : mode===4;
-      if (!part.visible) continue;
+      part.visible=tiger;
+      if (!tiger) continue;
       const sign = side*mirror;
+      const e = sign<0 ? feline.Left : feline.Right;
       part.position.fromBufferAttribute(position,index);
       part.position.add(temp.copy(offset).multiplyScalar(size).applyQuaternion(orientation));
       part.quaternion.copy(orientation);
       part.scale.set(size*sign,size,size);
       if (kind==='ear') {
-        const sidePose = sign<0 ? expression?.Left : expression?.Right;
-        const perk = sidePose ? Math.max(sidePose.inner,sidePose.outer)-.6*sidePose.down : brow;
+        const perk = Math.max(e.inner,e.outer,brow)-.72*e.down-.23*e.squint;
+        part.position.addScaledVector(axisY,.67*perk*size);
         part.rotateZ(-sign*(.52-.45*perk));
+        part.rotateX(-.44*snarl(e)+.15*e.wide);
       }
+      if (kind==='whisker') part.userData.flex(e,feline.cheekPuff,seconds,sign);
       if (kind==='tooth') {
-        part.scale.multiplyScalar(fangLength);
-        part.position.add(temp.set(0,.53*(1-fangLength)*size,0).applyQuaternion(orientation));
+        const gap=span(index,side<0 ? 88 : 318)/Math.max(.001,size);
+        const bite=THREE.MathUtils.smoothstep(jaw,.06,.44);
+        const length=Math.min(1,Math.max(bite,.94*snarl(e)),gap/1.16);
+        part.visible=length>.04;
+        part.scale.y*=length;
+        part.scale.x*=Math.sqrt(length);
+        part.position.addScaledVector(axisY,-.56*length*size);
       }
     }
   }
-  return {scene,update, get dragonPose() { return dragon?.root.visible ? dragon.pose : null; }};
+  return {scene,update, get pose() { return activeHead?.pose ?? null; }};
 }

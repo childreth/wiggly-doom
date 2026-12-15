@@ -53,6 +53,7 @@
         <option value="cyber">Cybernetic</option>
         <option value="tiger">Tiger</option>
         <option value="dragon">Dragon</option>
+        <option value="shark">Laser shark</option>
       </select>
     </label>
     <div id="mask-hint" hidden></div>
@@ -348,8 +349,9 @@
       chrome: 'Live reflections can show your surroundings. Switch off for studio lighting.',
       lava: 'Open your mouth to heat up the cracks.',
       cyber: 'Smile to brighten the circuits.',
-      tiger: 'Raise your eyebrows to perk up the ears. Open wide for fangs.',
-      dragon: 'Raise one brow, scowl, squint or grin. Turn to aim and open wide to bite.',
+      tiger: 'Raise a brow to perk one ear. Puff your cheeks, twitch your nose or curl a lip to show a fang.',
+      dragon: 'Raise a brow, puff your cheeks, pucker or bare your fangs. Turn to aim and open wide to bite.',
+      shark: 'Turn to aim, blink to fire both laser eyes and open wide to chomp.',
     };
     let mask = null;
     const previewOffset = new THREE.Vector2();
@@ -1636,6 +1638,11 @@
     laser.visible = false;
     scene.add(laser);
 
+    // Use the same optics for the camera-free demo, isolated from game inputs.
+    const demoBeams = laser.clone();
+    demoBeams.material = laserMaterial.clone();
+    scene.add(demoBeams);
+
     let laserStart = 0;
     function updateLaserEffect() {
       if (!laser.visible) return;
@@ -1724,7 +1731,7 @@
       const mouthOpen = jawOpenScore > JAW_THRESHOLD;
       mouthRing.visible = !!face;
       if (face) {
-        if (faceStyle.value === 'dragon') {
+        if (!dots.visible && mask?.pose) {
           mouthRing.position.set(mouthWorldX, mouthWorldY, FOOD_Z);
           mouthRing.scale.set(mouthHalfW + .12, mouthHalfH + .10, 1);
         } else {
@@ -1873,6 +1880,8 @@
       if (dropping) stepDrop();
       const preview = !video.srcObject;
       const showMask = !dots.visible && (preview || face);
+      const demoAge = (now/1000 % (Math.PI/.8)) / .46;
+      demoBeams.visible = preview && faceStyle.value==='shark' && demoAge<1;
       if (showMask) {
         mask.update({
           style: faceStyle.value, landmarks: preview ? null : face.points,
@@ -1880,10 +1889,18 @@
           aspect, camera, previewOffset, seconds: now / 1000,
           jaw: face?.jaw ?? 0, brow: face?.brow ?? 0, smile: face?.smile ?? 0,
           expression: face?.expression,
-          flash: laser.visible ? 1 - laserMaterial.uniforms.age.value : 0,
+          flash: demoBeams.visible ? 1-demoAge : laser.visible ? 1-laserMaterial.uniforms.age.value : 0,
         });
-        if (!preview && mask.dragonPose) {
-          const {mouth, leftEye, rightEye, halfWidth, halfGap} = mask.dragonPose;
+        if (demoBeams.visible) {
+          const u=demoBeams.material.uniforms;
+          u.leftEye.value.copy(mask.pose.leftEye);
+          u.rightEye.value.copy(mask.pose.rightEye);
+          u.impact.value.copy(mask.pose.mouth);
+          u.impact.value.y-=.43;
+          u.age.value=demoAge;
+        }
+        if (!preview && mask.pose) {
+          const {mouth, leftEye, rightEye, halfWidth, halfGap} = mask.pose;
           leftEyeWorld.copy(leftEye);
           rightEyeWorld.copy(rightEye);
           // Project the tip of the jaws onto the plane used by food collisions.

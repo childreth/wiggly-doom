@@ -7,23 +7,67 @@ const ink = 0x220f17, horn = 0x30383b, ivory = 0xffe8bd;
 
 const vertex = /* glsl */`
   varying vec3 tint, N, view;
+  varying vec2 ember;
   uniform vec3 leftFace, rightFace;
+  uniform vec2 upperUp, lowerDown, stretch, dimple, press;
+  uniform vec2 roll, shrug;
+  uniform float puff, mouthX, pucker, funnel, seal, protrusion;
+  attribute vec3 anatomy; // lower jaw, tooth, position along a ridged horn
   void main() {
     vec3 local = position;
-    // Bend the cheek armor and the corners of both lips together. Leave the
-    // center of the jaws fixed so expression changes do not move the bite.
-    vec3 face = local.x < 0. ? leftFace : rightFace;
+    // Blend across the midline to keep the nose and chin continuous.
+    float side = smoothstep(-1.4,1.4,position.x);
+    vec2 weights = vec2(1.-side,side);
+    vec3 face = mix(leftFace,rightFace,side);
+    float lower = anatomy.x;
+    float tooth = anatomy.y;
+    float outward = 1.-2.*lower;
     float lateral = smoothstep(.9,3.4,abs(local.x));
     float cheek = lateral * smoothstep(-3.,.5,local.z) * (1.-smoothstep(2.,6.,local.z))
                 * smoothstep(-5.,-2.5,local.y) * (1.-smoothstep(-1.,.05,local.y));
-    float corner = lateral * smoothstep(-2.,2.,local.z) * (1.-smoothstep(5.,10.4,local.z))
-                 * smoothstep(-8.,-5.4,local.y) * (1.-smoothstep(-4.2,-1.9,local.y));
+    float lip = mix(lateral, smoothstep(.65,3.,abs(local.x)), smoothstep(6.,9.8,local.z));
+    float corner = lip * smoothstep(-2.,2.,local.z)
+                 * smoothstep(-8.7,-6.6,local.y) * (1.-smoothstep(-4.2,-1.9,local.y));
     float nostril = smoothstep(6.,9.8,local.z) * smoothstep(.25,1.7,abs(local.x))
                   * smoothstep(-5.,-3.4,local.y);
     local.y += .68*face.x*cheek + 1.23*face.y*corner + .65*face.z*nostril;
     local.x += sign(local.x)*(.34*face.x*cheek + .41*face.y*corner + .3*face.z*nostril);
+
+    // Inflate the soft tissue behind the cheek shields and under the jaw.
+    float rear = smoothstep(-5.,-.5,position.z)*(1.-smoothstep(2.,7.,position.z));
+    float pouch = puff*rear*(1.-smoothstep(-3.3,-.6,position.y));
+    float throat = pouch*lower*(1.-smoothstep(-6.8,-4.8,position.y));
+    local.x += pouch*position.x*.21 + throat*position.x*.28;
+    local.y -= throat*2.65;
+    local.z += pouch*.56;
+
+    float front = smoothstep(2.,9.5,position.z);
+    float muzzle = front*(1.-smoothstep(-4.4,-1.9,position.y)*(1.-tooth));
+    float rim = muzzle*mix(1.-smoothstep(-5.4,-3.5,position.y),
+                           smoothstep(-7.5,-5.9,position.y),lower);
+    float draw = dot(dimple,weights);
+    float pull = dot(stretch,weights);
+    float pinch = dot(press,weights);
+    float tuck = mix(roll.x,roll.y,lower);
+    float raise = mix(shrug.x,shrug.y,lower);
+    float bare = dot(mix(upperUp,lowerDown,lower),weights);
+    float roundness = max(pucker,.73*funnel);
+    float center = 1.-smoothstep(.48,2.9,abs(position.x));
+
+    // The corners stretch outward or tuck back into the cheek. The fangs
+    // follow the muzzle, while the lips slide up and down over their roots.
+    local.x += mouthX*muzzle + sign(position.x)*corner*(.88*pull-.24*draw);
+    local.y += .48*draw*corner;
+    local.z -= corner*(.68*draw+.31*pull);
+    local.x -= position.x*muzzle*(.31*roundness+.09*pinch);
+    local.z += muzzle*protrusion;
+    float part = .97*bare + .55*funnel*center - .28*pucker - .34*pinch - .39*seal;
+    local.y += rim*(1.-.78*tooth)*clamp(outward*(part+.33*tuck)+.67*raise,-.89,1.18);
+    local.z += rim*(1.-tooth)*(.4*raise-.78*tuck+.25*pinch);
+    local.z -= tooth*front*.55*max(pucker,seal);
     vec4 p = modelViewMatrix * vec4(local,1.);
-    tint = color;
+    tint = color*(1.-.36*draw*corner*(1.-tooth));
+    ember = vec2(anatomy.z,dot(position,vec3(3.7,1.9,2.4)));
     N = normalMatrix * normal;
     view = -p.xyz;
     gl_Position = projectionMatrix * p;
@@ -31,7 +75,8 @@ const vertex = /* glsl */`
 `;
 const fragment = /* glsl */`
   varying vec3 tint, N, view;
-  uniform float flash;
+  varying vec2 ember;
+  uniform float flash, time;
   void main() {
     vec3 n = normalize(N), v = normalize(view);
     vec3 light = normalize(vec3(-.54,.8,.62));
@@ -46,16 +91,28 @@ const fragment = /* glsl */`
     c += mix(vec3(.18,.15,.11),vec3(.08,.12,.16),step(tint.r,tint.b)) * smoothstep(.99,.999,gloss);
     c += flash * vec3(.65,.06,.018) * max(0.,n.z);
     c = mix(vec3(.059,.027,.045),c,smoothstep(.015,.16,facing));
+    // Broken lines of hot coal follow the sculpted grooves. Vary only their
+    // brightness over time so the cracks stay put while the head turns.
+    if (ember.x>3.) {
+      float grain = sin(ember.y) + .45*sin(ember.y*2.7);
+      float ridge = abs(fract(ember.x+.045*grain+.5)-.5);
+      float heat = smoothstep(3.,7.5,ember.x);
+      float pulse = .82 + .13*sin(time*3.1+ember.y*.38) + .05*sin(time*7.4+ember.y);
+      float coal = heat*(pulse+.45*flash)*(.65+.35*grain);
+      float glow = coal*(.23+1.2*exp(-ridge*9.))+.88*smoothstep(8.1,9.,ember.x);
+      c += vec3(1.15,.19,.016)*glow + vec3(.6,.47,.08)*smoothstep(.66,1.32,glow);
+    }
     gl_FragColor = vec4(c,1.);
   }
 `;
 
 // Batch the static plates, horns and teeth of each moving part together.
-function sculpture(material) {
-  const vertices = [], colors = [], indices = [];
+function sculpture(material, lower=false) {
+  const vertices = [], colors = [], indices = [], anatomy = [];
   const tint = new THREE.Color();
-  function point(p, color, value=1) {
+  function point(p, color, value=1, hornRing=0) {
     vertices.push(p.x,p.y,p.z);
+    anatomy.push(lower ? 1 : 0, color===ivory ? 1 : 0, hornRing);
     tint.set(color).convertLinearToSRGB();
     colors.push(tint.r*value,tint.g*value,tint.b*value);
   }
@@ -91,19 +148,28 @@ function sculpture(material) {
     const ref = Math.abs(tangent.x)>.85 ? V(0,1,0) : V(1,0,0);
     const rows = ridges ? 46 : 12;
     let center, u, v, r, groove;
-    rings(rows,16,(j,i,a)=>{
+    // Extend each fang into the gum so a curled lip exposes its root.
+    const rootRows = color===ivory ? 1 : 0;
+    rings(rows+rootRows,16,(j,i,a)=>{
       if (!i) {
-        const t = j/(rows-1);
+        const t = Math.max(0,j-rootRows)/(rows-1);
         center=curve.getPoint(t);
+        if (j<rootRows) {
+          center.x *= .78;
+          center.z -= .68;
+          center.y += lower ? -.18 : .91;
+        }
         const axis=curve.getTangent(t);
         u=ref.clone().cross(axis).normalize();
         v=axis.clone().cross(u);
         groove = ridges && j>0 && j%5===0 ? .62 : 1;
         r=radius*Math.pow(1-t,.81)*(1-.095*(1-groove));
+        if (j<rootRows) r*=.5;
       }
       const p=center.clone().addScaledVector(u,r*Math.cos(a)*flatten).addScaledVector(v,r*Math.sin(a));
-      point(p,color,groove);
+      point(p,color,groove,ridges ? j/5 : 0);
     });
+    return curve;
   }
 
   // A convex shield with a narrow dark bevel, a raised spine and a swept tip.
@@ -123,6 +189,7 @@ function sculpture(material) {
     const geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
     geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    geo.setAttribute('anatomy',new THREE.Float32BufferAttribute(anatomy,3));
     geo.setIndex(indices);
     geo.computeVertexNormals();
     return new THREE.Mesh(geo,material);
@@ -130,7 +197,7 @@ function sculpture(material) {
   return {loft,spike,plate,finish};
 }
 
-function skull(material) {
+function skull(material, hotHorns) {
   const {loft,spike,plate,finish} = sculpture(material);
   // Skull, nasal bridge and the broad double-lobed end of the muzzle.
   loft([[-8,.02,.5,.46],[-7,4,4.7,-4.6],[-5,6,6,-5.6],[-2.6,6.45,6.15,-5],
@@ -159,8 +226,10 @@ function skull(material) {
     const tine=(a,b,c,r,col,ribs=0,flat=1)=>spike(p(...a),p(...b),p(...c),r,col,ribs,flat);
 
     // Black swept crown and the smaller cheek horns behind it.
-    tine([3.97,4.54,-2.85],[6.7,10.45,-5.45],[9.55,11.15,-13.6],1.91,horn,8);
-    tine([5.24,1.67,-3.48],[9.55,2.12,-5.9],[12.25,5.8,-10.98],1.63,horn,6,.89);
+    hotHorns.push(
+      tine([3.97,4.54,-2.85],[6.7,10.45,-5.45],[9.55,11.15,-13.6],1.91,horn,8),
+      tine([5.24,1.67,-3.48],[9.55,2.12,-5.9],[12.25,5.8,-10.98],1.63,horn,6,.89),
+    );
     tine([5.31,.29,-3.84],[8.05,-.19,-6.92],[10.86,-2.2,-9.86],1.3,horn,0,.84);
     tine([4.81,-2.09,-3.96],[7.92,-3.7,-5.76],[9.24,-5.9,-7.2],1.17,horn);
     tine([1.42,4.95,-2.8],[1.71,7.7,-4.4],[2.62,8.38,-6.1],.87,red);
@@ -215,7 +284,14 @@ function skull(material) {
 }
 
 function mandible(material){
-  const {loft,spike,plate,finish} = sculpture(material);
+  const {loft,spike,plate,finish} = sculpture(material,true);
+  // Overlapping scales on the throat expand with the cheeks.
+  loft([[-3.9,.05,-4.2,-4.4],[-2,3.94,-4.15,-6.1],[.4,4.24,-4.1,-6.64],
+    [2.6,3.54,-4.54,-6.52],[5.9,.2,-5.15,-5.95]],dark);
+  for (let i=0;i<3;i++) {
+    const z=3.65-i*1.5;
+    plate([0,-6.04,z],[0,-6.58,z-2.78],2.8-i*.28,.45,[0,-1,.36],rust);
+  }
   loft([[-4.3,.1,-3.68,-3.76],[-3.65,4.92,-3.06,-5.3],[-1.2,5.12,-3.32,-6.28],
     [1.56,4.27,-3.88,-6.31],[4.88,3.22,-4.94,-6.81],[7.67,3.03,-5.43,-7.28],
     [9.49,2.86,-5.82,-7.31],[10.18,2.04,-5.9,-7.17],[10.38,.01,-6.06,-6.57]],rust,.73);
@@ -248,9 +324,11 @@ function dragonBrow(side, material) {
   armor([1.28,.13,.87],[4.56,3.51,.06],.91,.75,[.5,.4,1],bright);
   armor([2.55,.71,.74],[6.56,3.66,-1.21],.84,.71,[.6,.6,1],red);
   armor([4.26,1.08,-.15],[7.74,3.25,-2.37],.73,.48,[.7,.3,1],bright);
+  const pivot = new THREE.Group();
   const brow = finish();
-  brow.geometry.translate(-side*3.25,-1,0);
-  return brow;
+  brow.position.set(-side*3.25,-1,0);
+  pivot.add(brow);
+  return pivot;
 }
 
 function dragonEye(side,flash) {
@@ -304,18 +382,83 @@ function dragonEye(side,flash) {
   return eye;
 }
 
-export function createDragon() {
-  const flash={value:0};
-  const leftFace={value:V()}, rightFace={value:V()};
+// One additive pass for the soft tip halos and the drifting motes. Anchor
+// them on the same curves as the horns, then let heat rise in view space.
+function hornEmbers(curves,time,flash) {
+  const positions=[], seeds=[];
+  for (const curve of curves) {
+    for (let i=0;i<7;i++) {
+      const tip=curve.getPoint(i===0 ? .9 : .63+.058*i);
+      positions.push(tip.x,tip.y,tip.z);
+      seeds.push(i===0 ? 0 : seeds.length);
+    }
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('seed',new THREE.Float32BufferAttribute(seeds,1));
+  const viewport={value:new THREE.Vector2()};
   const material=new THREE.ShaderMaterial({
-    vertexShader:vertex,fragmentShader:fragment,uniforms:{flash,leftFace,rightFace},
+    uniforms:{time,flash,viewport},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+    vertexShader:/* glsl */`
+      attribute float seed;
+      uniform vec2 viewport;
+      uniform float time,flash;
+      varying float light,halo;
+      void main() {
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        float scale=length(modelViewMatrix[1].xyz);
+        float speed=fract(seed*.38197);
+        float age=fract(seed*.75488+time*(.61+.52*speed));
+        float drift=sin(seed*5.2+age*4.)*.57+sin(seed*2.1)*age;
+        halo=1.-step(.5,seed);
+        p.xy+=scale*(1.-halo)*vec2(drift*age,age*(2.6+speed*2.4));
+        p.z+=scale*.42;
+        gl_Position=projectionMatrix*p;
+        float pixels=scale*viewport.y*projectionMatrix[1][1]*.5/max(.01,gl_Position.w);
+        gl_PointSize=max(4.,pixels*mix(.68+.4*speed,4.2,halo));
+        float fade=smoothstep(.03,.22,age)*(1.-smoothstep(.45,1.,age));
+        light=mix(fade*(.8+.23*sin(seed+age*16.)),.32+.066*sin(time*3.+position.x),halo)
+              *(1.+.55*flash);
+      }
+    `,
+    fragmentShader:/* glsl */`
+      varying float light,halo;
+      void main() {
+        vec2 q=gl_PointCoord*2.-1.;
+        float d=dot(q,q);
+        float core=(1.-halo)*exp(-dot(q*vec2(1.5,.8),q)*22.);
+        vec3 glow=vec3(1.,.19,.016)*exp(-d*5.)+vec3(1.,.79,.27)*core;
+        gl_FragColor=vec4(glow,light);
+      }
+    `,
+  });
+  const points=new THREE.Points(geo,material);
+  points.onBeforeRender=renderer=>renderer.getDrawingBufferSize(viewport.value);
+  return points;
+}
+
+export function createDragon() {
+  const flash={value:0}, time={value:0};
+  const leftFace={value:V()}, rightFace={value:V()};
+  const paired = ['upperUp','lowerDown','stretch','dimple','press'];
+  const uniforms = {
+    flash,time,leftFace,rightFace,
+    roll:{value:new THREE.Vector2()},shrug:{value:new THREE.Vector2()},
+    puff:{value:0},mouthX:{value:0},pucker:{value:0},funnel:{value:0},seal:{value:0},
+    protrusion:{value:0},
+  };
+  for (const key of paired) uniforms[key] = {value:new THREE.Vector2()};
+  const material=new THREE.ShaderMaterial({
+    vertexShader:vertex,fragmentShader:fragment,uniforms,
     vertexColors:true,side:THREE.DoubleSide,
   });
   const root=new THREE.Group(), cranium=new THREE.Group(), hinge=new THREE.Group();
   const eyes=[dragonEye(-1,flash),dragonEye(1,flash)];
   const brows=[dragonBrow(-1,material),dragonBrow(1,material)];
+  const hotHorns=[];
   root.add(cranium);
-  cranium.add(skull(material),hinge,...eyes,...brows);
+  cranium.add(skull(material,hotHorns),hinge,...eyes,...brows);
+  cranium.add(hornEmbers(hotHorns,time,flash));
   // Rotate around a pivot just below and behind the eyes.
   const lower=mandible(material);
   hinge.position.set(0,-3.55,-1.8);
@@ -334,11 +477,27 @@ export function createDragon() {
       // Show the hinge in motion before the camera starts.
       jaw = Math.max(jaw,.54*Math.pow(Math.max(0,Math.sin(seconds*1.04)),6));
     } else cranium.quaternion.copy(orientation);
-    hinge.rotation.x=.49*THREE.MathUtils.smoothstep(jaw,.035,.88);
     flash.value=energy;
+    time.value=seconds;
     // Show a raised brow and a scowl during the camera-free turntable.
     const arch = preview ? Math.max(0,Math.sin(seconds*1.04))**3 : 0;
     const scowl = preview ? Math.max(0,-Math.sin(seconds*1.04))**3 : 0;
+    hinge.rotation.set(.49*THREE.MathUtils.smoothstep(jaw,.035,.88),
+      .128*(expression?.jawX ?? 0),0,'YXZ');
+    hinge.position.z=-1.8+1.33*(expression?.jawForward ?? 0);
+    uniforms.puff.value=expression?.cheekPuff ?? 0;
+    uniforms.mouthX.value=1.16*(expression?.mouthX ?? 0);
+    uniforms.pucker.value=expression?.mouthPucker ?? 0;
+    uniforms.funnel.value=expression?.mouthFunnel ?? 0;
+    uniforms.seal.value=expression?.mouthClose ?? 0;
+    const roundness=Math.max(uniforms.pucker.value,.73*uniforms.funnel.value);
+    uniforms.protrusion.value=1.52*roundness+.38*uniforms.funnel.value;
+    uniforms.roll.value.set(expression?.mouthRollUpper ?? 0,expression?.mouthRollLower ?? 0);
+    uniforms.shrug.value.set(expression?.mouthShrugUpper ?? 0,expression?.mouthShrugLower ?? 0);
+    for (const key of paired) {
+      const demo = key==='upperUp' ? scowl : 0;
+      uniforms[key].value.set(expression?.Left?.[key] ?? demo,expression?.Right?.[key] ?? demo);
+    }
     eyes.forEach((eye,i)=>{
       const side = i===0 ? -1 : 1;
       const e = i===0 ? expression?.Left : expression?.Right;
@@ -352,10 +511,10 @@ export function createDragon() {
       const sneer = e?.sneer ?? 0;
       (i===0 ? leftFace : rightFace).value.set(cheek,curl,sneer);
 
-      const lift = .73*inner + .97*outer + .29*wide - .56*down - .19*squint;
+      const lift = .73*inner + 1.34*outer + .29*wide - .56*down - .19*squint;
       const brow = brows[i];
       brow.position.set(side*(3.25-.34*down+.1*outer),1+lift,.23*down+.28*outer+.16*inner);
-      brow.rotation.z=side*(.17*outer-.28*inner+.18*down);
+      brow.rotation.z=side*(.11*outer-.28*inner+.18*down);
       brow.rotation.x=-.09*outer+.12*down;
 
       const u = eye.material.uniforms;
@@ -373,11 +532,14 @@ export function createDragon() {
       root.updateWorldMatrix(true,true);
       pose.leftEye.set(0,0,.26).applyMatrix4(eyes[1].matrixWorld);
       pose.rightEye.set(0,0,.26).applyMatrix4(eyes[0].matrixWorld);
-      chin.set(0,-5.84,9.5).applyMatrix4(lower.matrixWorld);
-      pose.mouth.set(0,-5.58,9.5).applyMatrix4(cranium.matrixWorld);
-      pose.halfGap=.5*pose.mouth.distanceTo(chin);
+      // Follow the muzzle and the shifted chin without counting lateral
+      // jaw travel as a wider opening.
+      const x=uniforms.mouthX.value, z=9.5+uniforms.protrusion.value;
+      chin.set(x,-5.84,z).applyMatrix4(lower.matrix).applyMatrix4(hinge.matrix);
+      pose.mouth.set(x,-5.58,z);
+      pose.halfGap=.5*size*(pose.mouth.y-chin.y);
       pose.halfWidth=2.76*size;
-      pose.mouth.lerp(chin,.5);
+      pose.mouth.lerp(chin,.5).applyMatrix4(cranium.matrixWorld);
     }
   }
   return {root,update,pose};
