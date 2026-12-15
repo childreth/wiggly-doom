@@ -5,7 +5,7 @@
 }
 
 header {
-  position: relative;
+  position: fixed;
 }
 #status-bar {
   display: flex;
@@ -51,29 +51,98 @@ button:disabled {
 #game-hud {
   display: none;
   position: fixed;
-  top: 0; left: 0; right: 0;
+  top: 84px;            /* sits just below the fixed header */
+  left: 0; right: 0;    /* no transform here: it would trap the fixed-position hint below */
   pointer-events: none;
   z-index: 100;
   font-family: 'Syne', sans-serif;
 }
 #hud-top {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 12px 24px;
-  background: rgba(0,0,0,0.55);
-  font-size: 1.4rem;
+  gap: 1.5rem;
+  padding: 8px 22px;
+  background: rgba(0,0,0,0.6);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 999px;
+  font-size: 1.3rem;
+  white-space: nowrap;
+  width: fit-content;
+  margin: 0 auto;
 }
 #hud-score { color: #00ff99; font-weight: 700; }
 #hud-lives { color: #ff4466; font-size: 1.6rem; letter-spacing: 4px; }
+.snap-option {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 32px;
+  font-size: 1rem;
+  color: white;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.snap-option input {
+  appearance: none;
+  width: 36px;
+  height: 20px;
+  padding: 3px;
+  margin: 0;
+  border: 1px solid #9696aa;
+  border-radius: 999px;
+  background: #29293e;
+  cursor: pointer;
+}
+.snap-option input::before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: white;
+}
+.snap-option input:checked {
+  background: var(--btn-cyan-default);
+  border-color: var(--btn-cyan-default);
+}
+.snap-option input:checked::before {
+  transform: translateX(16px);
+  background: #061725;
+}
+.snap-option input:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+#hud-top .snap-option { font-size: 0.9rem; }
+@media (max-width: 960px) {
+  body.playing #controls { display: none; }
+  body.playing #hud-mouth {
+    bottom: 54px;
+    width: calc(100% - 32px);
+    white-space: normal;
+    text-align: center;
+    color: rgba(255,255,255,0.72);
+  }
+}
+@media (max-width: 540px) {
+  body.playing header { display: none; }
+  body.playing #game-hud { top: 12px; }
+  #hud-top { gap: 10px; padding: 5px 10px; font-size: 0.9rem; }
+  #hud-lives { font-size: 1rem; letter-spacing: 0; }
+  #hud-top .snap-option { gap: 5px; font-size: 0.8rem; }
+  #hud-top #hud-exit-btn { padding-inline: 6px; }
+}
 #hud-mouth {
   position: fixed;
   bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
-  color: rgba(255,255,255,0.35);
+  color: rgba(255,255,255,0.4);
   font-size: 0.8rem;
+  letter-spacing: 0.5px;
   pointer-events: none;
+  white-space: nowrap;
 }
 
 /* ── Overlay screens ── */
@@ -188,17 +257,18 @@ button:disabled {
 /* ── Laser recharge bar ── */
 #laser-bar-wrap {
   position: fixed;
-  bottom: 42px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 120px;
+  bottom: 24px;
+  right: 24px;
+  width: 140px;
   height: 8px;
   background: rgba(255,255,255,0.1);
   border-radius: 4px;
   overflow: hidden;
   pointer-events: none;
   z-index: 100;
+  transition: box-shadow 0.15s;
 }
+#laser-bar-wrap.ready { box-shadow: 0 0 14px rgba(255,34,34,0.7); }
 #laser-bar-fill {
   height: 100%;
   width: 100%;
@@ -209,27 +279,15 @@ button:disabled {
 }
 #laser-label {
   position: fixed;
-  bottom: 52px;
-  left: 50%;
-  transform: translateX(-50%);
-  color: rgba(255,34,34,0.5);
+  bottom: 36px;
+  right: 24px;
+  color: rgba(255,34,34,0.7);
   font-size: 0.65rem;
   pointer-events: none;
   z-index: 100;
   font-family: 'Syne', sans-serif;
   letter-spacing: 1px;
 }
-
-/* ── Laser flash ── */
-#laser-flash {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 150;
-  background: rgba(255,34,34,0.0);
-  transition: background 0.06s;
-}
-#laser-flash.flash { background: rgba(255,34,34,0.18); }
 
 .back-link {
   color: cyan;
@@ -247,3 +305,140 @@ button:disabled {
   color: pink;
   text-decoration-thickness: 4px;
 }
+
+/* Keep the style picker accessible even when all particle controls are shown. */
+#controls {
+  max-height: calc(100dvh - 106px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+#controls > * { flex-shrink: 0; }
+#controls.mask-mode .particle-option { display: none; }
+#face-style { color: #00ffcf; border-color: #00ffcf; }
+#face-style option { background: #08081e; color: white; }
+#mask-hint { color: #c0c0da; font-size: 0.8rem; line-height: 1.45; }
+#controls.mask-mode { background: rgba(0,0,23,.72); }
+
+@media (max-width: 740px) {
+  header { min-height: 48px; justify-content: flex-end; }
+  header h1 { font-size: clamp(.68rem, 3.1vw, 1rem); line-height: 1.2; max-width: 65%; }
+  header .back-link { font-size: .8rem; left: 9px; top: 50%; transform: translateY(-50%); }
+  #controls { top: 62px; max-height: calc(100dvh - 104px); }
+  #controls.mask-mode {
+    top: auto;
+    bottom: 8px;
+    right: 8px;
+    width: auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: 10px;
+    gap: 8px 12px;
+  }
+  #controls.mask-mode::before { display: none; }
+  #controls.mask-mode #status-bar, #mask-hint { grid-column: 1 / -1; }
+  #controls.mask-mode #mask-hint { grid-row: 3; }
+  #controls.mask-mode label:last-child { grid-row: 2; grid-column: 2; }
+  #face-style { min-width: 0; font-size: .8rem; }
+}
+
+/* The transparent game canvas sits in front of the screen light. */
+#ring-light {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: -1;
+  opacity: 0;
+  transition: opacity .38s linear;
+}
+#ring-light::before {
+  content: "";
+  position: absolute;
+  inset: clamp(20px, 5.8vmin, 80px);
+  border-radius: 5vmin;
+  box-shadow: 0 0 0 100vmax #fffaf2, inset 0 0 3.8vmin 1vmin #fff5e6ad;
+}
+body.lit header { border-color: transparent; }
+body.lit header h1, body.lit .back-link {
+  background-color: #080820;
+  border-radius: 2px;
+  box-shadow: 0 0 0 8px #080820;
+}
+body.lit #controls { background: rgba(0,0,23,.88); }
+body.lit #hud-mouth, body.lit #laser-label, body.lit #laser-bar-wrap {
+  background-color: #080820e8;
+  box-shadow: 0 0 0 6px #080820e8;
+}
+body.lit #hud-mouth { color: #eee; }
+#light-panel {
+  position: fixed;
+  z-index: 210;
+  top: 22px;
+  right: 22px;
+  font-size: .85rem;
+  color: #fff;
+}
+#light-panel summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  list-style: none;
+  cursor: pointer;
+  background: #0b0b24;
+  border: 1px solid #686882;
+  padding: 8px 12px;
+  border-radius: 20px;
+}
+#light-panel summary::-webkit-details-marker { display: none; }
+#light-panel summary:hover, #light-panel[open] summary { border-color: #fff3c3; }
+#light-state, #light-panel svg { color: #ffe1a1; }
+body.lit #light-panel svg { fill: #ffe1a1; }
+.light-settings {
+  position: absolute;
+  right: 0;
+  margin-top: 8px;
+  width: min(236px, 78vw);
+  padding: 15px;
+  background: #0b0b24;
+  border: 1px solid #565672;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px #0008;
+}
+.light-modes {
+  display: flex;
+  padding: 3px;
+  background: #202039;
+  border-radius: 10px;
+}
+.light-modes label {
+  position: relative;
+  flex: 1;
+  align-items: center;
+  padding: 8px 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.light-modes input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.light-modes label:has(:checked) { color: #181127; background: #ffe1a1; }
+.light-modes label:has(:focus-visible), #light-panel input[type=range]:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+#light-level { margin-top: 16px; }
+#light-level[hidden] { display: none; }
+#light-level > span { display: flex; justify-content: space-between; }
+#light-power { accent-color: #ffe1a1; }
+#light-note { margin: 10px 0 0; line-height: 1.5; color: #c5c5dd; }
+@media (max-width: 950px) {
+  header h1 { font-size: 1rem; }
+  #light-panel { right: 14px; }
+  #light-panel summary { font-size: .77rem; gap: 5px; padding-inline: 8px; }
+}
+@media (max-width: 740px) {
+  header h1 { display: none; }
+  #light-panel { top: 14px; }
+  body.playing #light-panel { top: auto; bottom: 10px; left: 10px; right: auto; }
+  body.playing .light-settings { right: auto; left: 0; bottom: calc(100% + 8px); }
+}
+#chrome-option { grid-column: 1 / -1; font-size: .9rem; }
+#chrome-option[hidden] { display: none; }

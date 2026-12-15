@@ -1,6 +1,6 @@
 # not-the-lawnmowerman.html
 
-Webcam face-tracking game built on MediaPipe + Three.js. Single self-contained HTML file, no build step.
+Webcam face-tracking game built on MediaPipe + Three.js. No build step. Serve the project with `python3 -m http.server 8080 --bind 127.0.0.1` and open [the game](http://localhost:8080/not-the-lawnmowerman.html) so the browser can load the local modules.
 
 ## What it does
 
@@ -15,6 +15,23 @@ Food objects (apple, donut, burger, pizza, strawberry, avocado, lemon, ice cream
 
 ## Architecture
 
+### Ring light
+
+Use **Ring light** in the upper right, or the lower left during play on small screens. **Auto** starts with the camera and samples a 24 × 18 region around the face four times per second. It holds the last region through short tracking gaps, then meters the center. The brightness slider caps the automatic adjustment. **On** maintains steady illumination at the chosen level. **Off** disables the border and brightness sampling.
+
+The light comes from the display's warm white border. Its effect depends on screen brightness and distance from the display. The brightness meter and camera reflections run locally without uploading or recording frames.
+
+### Face styles
+
+Choose a mask before starting the camera to preview it on a rotating reference mesh. With the camera on, the first 468 landmarks deform the surface, eyes and mouth, or drive the articulated dragon head. The neutral coordinates stay fixed for texturing. The mask renders behind the game objects.
+
+- **Original particles** keeps the existing dot, color, drop and wiggle controls.
+- **Liquid chrome** uses the live webcam as a curved reflection when **Reflect camera** is enabled (the default). This can reveal your surroundings. The edges blend into simulated studio lighting, which also fills the preview and replaces the camera when reflection is switched off.
+- **Molten lava** heats up when you open your mouth.
+- **Cybernetic** brightens the circuitry when you smile.
+- **Tiger** raises its ears with your brows and shows fangs when you open your mouth.
+- **Dragon** has a projecting red snout, swept black horns and a hinged jaw. Turn to swing the snout, blink to fire from the green eyes and open your mouth to bite at the front of the jaws. Smiling brightens the irises.
+
 ### Detection
 - `FaceLandmarker` runs in `VIDEO` mode, decoupled from the render loop via `detectionLoop()` + `requestAnimationFrame`
 - Blendshapes (`outputFaceBlendshapes: true`) drive expression colors and game inputs:
@@ -23,15 +40,18 @@ Food objects (apple, donut, burger, pizza, strawberry, avocado, lemon, ice cream
   - `mouthSmileLeft/Right`, `browDownLeft/Right`, `browInnerUp` → expression color overlay (green/red/yellow)
 
 ### Geometry
+- The masks use one subdivision pass to turn 898 triangles into 3,592. The lips and eyelids have separate boundaries so the two sides can open independently.
+- Motion is filtered at display refresh rate. Small changes get more smoothing, while fast head movements and closing eyelids get less. Losing tracking resets the filter.
+- Blinks and bites use the latest detector scores. A second shot needs both blink scores below 0.30 first. A second bite needs the jaw score below 0.27 first.
 - 478 base landmarks pre-allocated up to `MAX_LANDMARKS = 4780` (10× density)
 - `dotDensity > 1` uses **barycentric supersampling** on the face mesh tesselation — extra dots are stable (pre-baked `randBuf`) and track face movement
 - `dotDensity < 1` subsamples by stride
 
 ### Laser system
-- Face normal computed from forehead/chin/cheek landmarks → `aimDir` points into screen
-- Two beams spawn from `leftEyeWorld` / `rightEyeWorld`, angled outward (`OUTWARD_ANGLE = 0.22`)
-- Hit detection: cone-spread raycasting (9 rays per beam, `SPREAD_ANGLE = 0.20` rad) + proximity fallback (`PROX_RADIUS = 0.8` world units)
-- Beams are `CylinderGeometry` cones (wide far end) with glow layer; auto-removed after `LASER_VISIBLE_MS = 150ms`
+- Forehead, chin and cheek landmarks give the face normal. Turning the head moves the reticle across the food plane.
+- By default, a blink hits the nearest unscored food within `LASER_HIT_RADIUS` of the reticle.
+- Enable **snap aim** on the start screen or during play to lock onto the food closest to your head aim, regardless of distance. Only items with their center on screen qualify. The green reticle follows the selected item. Turn to change targets and blink to fire. With no visible food, the reticle returns to your head aim.
+- A single reusable Three.js shader projects the tracked eyes and the fixed impact point into screen space. It renders two converging beams, eye flares and impact sparks. The pulse fades over `LASER_VISIBLE_MS` independently of the frame-based cooldown.
 
 ### Shader uniforms (JS → GLSL)
 | Uniform | Type | Purpose |
@@ -50,14 +70,20 @@ Food objects (apple, donut, burger, pizza, strawberry, avocado, lemon, ice cream
 JAW_THRESHOLD   = 0.38   // mouth open score for bite
 BLINK_THRESHOLD = 0.45   // eye blink score for laser
 LASER_COOLDOWN  = 30     // frames (~0.5s at 60fps)
-LASER_BEAM_LEN  = 28     // world units
-SPREAD_ANGLE    = 0.20   // radians, raycaster cone half-angle
-PROX_RADIUS     = 0.8    // world units, proximity fallback radius
+LASER_HIT_RADIUS = 0.32  // world units around the reticle
+LASER_VISIBLE_MS = 310   // pulse and afterglow
 GRAVITY         = 0.0007 // for "drop dots" animation
 ```
 
 ## Files
-- `not-the-lawnmowerman.html` — entire app
+- `not-the-lawnmowerman.html` — controls, camera, game and render loop
+- `face-styles.js` — procedural materials, features and landmark deformation
+- `dragon.js` — articulated dragon geometry, animated eyes and jaw, and game attachment points
+- `face-mesh.js` — subdivision of the moving surface and texture coordinates
+- `face-motion.js` — adaptive landmark smoothing and lip and eyelid closure
+- `tests/face-motion.test.mjs` — run with `node --test tests/face-motion.test.mjs` to check geometry, motion and tracking recovery without a camera
+- `ring-light.js` — screen light controls and webcam brightness sampling
+- `models/reference-face.js` — geometry adapted from [MediaPipe’s canonical face model](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj) under the [Apache 2.0 license](models/LICENSE-mediapipe.txt)
 - `style.css` — shared UI styles
 - `style-ntlm.css` — page-specific styles (HUD, overlays, laser bar, flash effects)
 - `sounds/bite.mp3` — bite SFX

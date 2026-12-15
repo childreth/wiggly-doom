@@ -1,0 +1,4 @@
+[     172ms] [WARNING] Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation @ https://cdn.jsdelivr.net/npm/three@0.153.0/build/three.min.js:0
+[    1275ms] [ERROR] Failed to load resource: the server responded with a status of 404 (File not found) @ http://localhost:8765/favicon.ico:0
+[    1768ms] [WARNING] W0902 11:06:25.227000 1819728 face_landmarker_graph.cc:174] Face blendshape model contains CPU only ops. Sets FaceBlendshapesGraph acceleration to Xnnpack. @ https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm/vision_wasm_internal.js:8
+[    1792ms] [WARNING] W0902 11:06:25.251000 1819728 gl_context.cc:1002] OpenGL error checking is disabled @ https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm/vision_wasm_internal.js:8

@@ -1,0 +1,38 @@
+- generic [active] [ref=e1]:
+  - banner [ref=e2]:
+    - link "👈 wigglydoom" [ref=e3] [cursor=pointer]:
+      - /url: index.html
+    - heading "Not the Lawnmower Man" [level=1] [ref=e4]
+  - generic [ref=e5]:
+    - generic [ref=e7]: loading model…
+    - button "start camera" [disabled] [ref=e8]
+    - button "drop dots" [disabled] [ref=e9]
+    - button "play bite game" [disabled] [ref=e10]
+    - generic [ref=e11]:
+      - generic [ref=e12]: color
+      - combobox "color" [ref=e13]:
+        - option "rainbow" [selected]
+        - option "pink / purple"
+        - option "gold / blue"
+        - option "cyan / lime"
+    - generic [ref=e14]:
+      - generic [ref=e15]: wiggle intensity
+      - slider "wiggle intensity" [ref=e16]: "0"
+    - generic [ref=e17]:
+      - generic [ref=e18]: wiggle speed
+      - slider "wiggle speed" [ref=e19]: "0"
+    - generic [ref=e20]:
+      - generic [ref=e21]: gradient start
+      - slider "gradient start" [ref=e22]: "-2"
+    - generic [ref=e23]:
+      - generic [ref=e24]: gradient end
+      - slider "gradient end" [ref=e25]: "2"
+    - generic [ref=e26]:
+      - generic [ref=e27]: dot size
+      - slider "dot size" [ref=e28]: "3"
+    - generic [ref=e29]:
+      - generic [ref=e30]: dot density
+      - slider "dot density" [ref=e31]: "4"
+    - generic [ref=e32]:
+      - generic [ref=e33]: zoom
+      - slider "zoom" [ref=e34]: "1.5"
