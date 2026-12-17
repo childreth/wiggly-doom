@@ -1,17 +1,17 @@
-# not-the-lawnmowerman.html
+# Lawnmower Man game guide
 
 Webcam face-tracking game built on MediaPipe + Three.js. No build step. Serve the project with `python3 -m http.server 8080 --bind 127.0.0.1` and open [the game](http://localhost:8080/not-the-lawnmowerman.html) so the browser can load the local modules.
 
 ## What it does
 
-Uses **MediaPipe FaceLandmarker** (478 landmarks, WebGPU delegate with CPU fallback) to track the user's face in real time. The landmarks are rendered as an animated Three.js point cloud using a custom GLSL wiggle shader (adapted from `globe.html`).
+**MediaPipe Face Landmarker** tracks one face in real time using the GPU delegate with a CPU fallback. The 478 landmarks drive an animated Three.js point cloud, deform a face mesh or position an articulated head. See the [project overview](README.md) for a walkthrough of the rendering and gameplay code.
 
-On top of the face visualization, there's a **bite game** with two mechanics:
+**Bite It** has two controls.
 
 - **Bite** — open your mouth wide (jaw threshold `0.38`) to eat food that overlaps your mouth region
-- **Laser** — blink either eye (blink threshold `0.45`) to fire dual red laser beams from your eyes; 30-frame cooldown between shots
+- **Laser** — blink either eye (blink threshold `0.45`) to fire dual red laser beams from your eyes. Shots have a 30-frame cooldown.
 
-Food objects (apple, donut, burger, pizza, strawberry, avocado, lemon, ice cream) fly horizontally across the screen. Missing food costs a life. 3 lives per game. Score increases with difficulty (spawn interval decreases, speed increases over time).
+Apples, donuts, burgers, pizza, strawberries, avocados, lemons and ice cream fly across the screen. Each bite or laser hit earns one point. You start with three lives and lose one per miss. Food appears more often and flies faster as the game progresses.
 
 ## Architecture
 
@@ -47,7 +47,7 @@ Choose a mask before starting the camera to preview it on a rotating reference m
   - Tiger and Dragon use all 51 movement scores. The remaining entry, `_neutral`, represents rest. The dragon's bite target follows its muzzle and lower jaw. Both masks use the raw `jawOpen` score to trigger a bite.
 
 ### Geometry
-- The masks use one subdivision pass to turn 898 triangles into 3,592. The lips and eyelids have separate boundaries so the two sides can open independently.
+- Liquid chrome, Molten lava, Cybernetic and Tiger use one subdivision pass to turn 898 triangles into 3,592. The lips and eyelids have separate boundaries so the two sides can open independently.
 - Motion is filtered at display refresh rate. Small changes get more smoothing, while fast head movements and closing eyelids get less. Losing tracking resets the filter.
 - Blinks and bites use the latest detector scores. A second shot needs both blink scores below 0.30 first. A second bite needs the jaw score below 0.27 first.
 - 478 base landmarks pre-allocated up to `MAX_LANDMARKS = 4780` (10× density)
@@ -58,7 +58,7 @@ Choose a mask before starting the camera to preview it on a rotating reference m
 - Forehead, chin and cheek landmarks give the face normal. Turning the head moves the reticle across the food plane.
 - By default, a blink hits the nearest unscored food within `LASER_HIT_RADIUS` of the reticle.
 - Enable **snap aim** on the start screen or during play to lock onto the food closest to your head aim, regardless of distance. Only items with their center on screen qualify. The green reticle follows the selected item. Turn to change targets and blink to fire. With no visible food, the reticle returns to your head aim.
-- A single reusable Three.js shader projects the tracked eyes and the fixed impact point into screen space. It renders two converging beams, eye flares and impact sparks. The pulse fades over `LASER_VISIBLE_MS` independently of the frame-based cooldown.
+- A Three.js shader projects the tracked eyes and the fixed impact point into screen space. It renders two converging beams, eye flares and impact sparks. The pulse fades over `LASER_VISIBLE_MS` independently of the frame-based cooldown. The shark preview uses a copy of the shader material so the demo never triggers a game shot.
 
 ### Shader uniforms (JS → GLSL)
 | Uniform | Type | Purpose |
