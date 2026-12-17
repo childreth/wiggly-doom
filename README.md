@@ -30,13 +30,27 @@ Turn your head to move the reticle. Blink either eye to fire, or open your mouth
 
 The [landing page](index.html) embeds Particle Shapes as its background and forwards mouse movement to the globe.
 
+## How Google’s MediaPipe models run locally
+
+**Your browser runs the models on your device.** When you open [Lawnmower Man](not-the-lawnmowerman.html), `initDetector()` loads the MediaPipe Tasks Vision JavaScript and WebAssembly runtime (`0.10.3`) from jsDelivr and downloads the [Face Landmarker model bundle](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) from Google Cloud Storage. The game tries GPU acceleration first and retries on the CPU if initialization fails.
+
+The game starts reading frames only after you select **start camera** and grant permission. It processes the frames locally without uploading them to Google. The browser still needs network access to load any missing or expired assets.
+
+Google’s [Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker) bundles three models that work together.
+
+1. **Find the face.** BlazeFace locates the face in the camera image. The game tracks one player at a time.
+2. **Map the features.** The landmark model estimates 478 points in 3D, including the eyelids, lips and cheeks.
+3. **Read the expression.** The third model converts landmarks into 52 scores called *blendshapes*. One represents a neutral face. The other 51 measure movements such as raising an eyebrow or opening the jaw.
+
+For example, when you wink, the model reports a higher `eyeBlinkLeft` or `eyeBlinkRight` score. The game decides when that counts as a shot, and Three.js draws the beams.
+
+[Hand Banana](hand-banana.html) loads a separate [Gesture Recognizer](https://developers.google.com/edge/mediapipe/solutions/vision/gesture_recognizer) bundle. It tracks 21 landmarks per hand for up to two hands and recognizes gestures such as a thumbs-up or a peace sign.
+
 ## How the face game works
 
 ### From a camera frame to a moving face
 
-On [the game page](not-the-lawnmowerman.html), `detectionLoop()` runs MediaPipe’s Face Landmarker once per new video frame. The detector tries GPU acceleration first and falls back to the CPU. It returns 478 points in 3D and 52 **blendshape scores**. One score represents a neutral face. The other 51 measure movements such as raising one eyebrow or opening the jaw.
-
-The game uses that information in two ways.
+On [the game page](not-the-lawnmowerman.html), `detectionLoop()` calls `detectForVideo()` when a new camera frame arrives. The game uses the results in two ways.
 
 - **Drawing the face.** [face-motion.js](face-motion.js) smooths small changes between camera frames and responds faster to deliberate motion. It pairs the edges of each eyelid so one eye can close while the other stays open.
 - **Playing the game.** The game checks the latest blink and jaw scores directly. That keeps a quick wink responsive even while the animation is smoothing out camera jitter.
